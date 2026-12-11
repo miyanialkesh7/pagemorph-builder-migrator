@@ -1,4 +1,4 @@
 .distignore
 .git
 .github
-wordpress-org
+.wordpress-org
