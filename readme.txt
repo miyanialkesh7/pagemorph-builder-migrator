@@ -3,10 +3,10 @@ Contributors: alkesh7,techeshta, seljabhalala
 Donate link: https://miyanialkesh7.com
 Tags: elementor, rankmath, staging migration, page sync, wpbakery
 Requires at least: 6.0
-Tested up to: 7.0
+Tested up to: 7.2
 Requires PHP: 7.4
 Requires Plugins: elementor
-Stable tag: 1.0.2
+Stable tag: 1.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -57,14 +57,29 @@ Yes. Before overwriting the live page, the plugin triggers a native WordPress po
 = How do I configure staging authentication? =
 You do not need to install this plugin on your staging site. Simply go to your Staging site, navigate to **Users > Profile**, scroll down to **Application Passwords**, generate a new password, and paste it alongside your staging username and page ID into the sidebar panel of your live WordPress page editor.
 
+= Who can run a sync? =
+Users who can edit the page and also have the `upload_files` and `unfiltered_html` capabilities. On a default single site that means Administrators and Editors; on Multisite, only Super Admins. This is required because a sync writes raw Elementor markup and adds files to the Media Library.
+
+= Why was one of my SVG images not imported? =
+SVG files that contain scripts, event handlers or other executable content are skipped for security. The layout keeps pointing at the staging URL for that image, so upload a cleaned copy manually.
+
 == Screenshots ==
 
 1. The intuitive sidebar control panel added to the WordPress page editor.
 
 == Changelog ==
 
-= 1.0.3 =
+= 1.1 =
+Release date: December 11th, 2026
+
 * Feature: The live page's legacy builder to clean up is now detected automatically (or chosen manually) instead of being hardcoded to WPBakery. Divi and Beaver Builder are now supported alongside WPBakery.
+* Security: Syncing now requires the `upload_files` and `unfiltered_html` capabilities.
+* Security: SVG files containing executable content are no longer imported.
+* Security: Redirects from the staging server are validated, and look-alike staging domains are no longer matched.
+* Fix: Backslashes in synced post content are preserved.
+* Fix: Elementor CSS and element cache are refreshed after every sync.
+* Fix: Existing media is only reused when the file name matches exactly.
+* Improvement: Updated translation template, WordPress Coding Standards cleanup, and tested with WordPress 7.2.
 
 = 1.0.2 =
 Release date: June 29th, 2026
@@ -80,6 +95,9 @@ Release date: June 27th, 2026
 * Initial public release.
 
 == Upgrade Notice ==
+
+= 1.1 =
+Security release. Only users with the upload_files and unfiltered_html capabilities (Administrators and Editors on single sites) can run a sync now.
 
 = 1.0.0 =
 First production-ready version. No upgrades required.

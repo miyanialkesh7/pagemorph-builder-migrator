@@ -3,7 +3,7 @@
  * Plugin Name:       PageMorph Builder Migrator
  * Plugin URI:        https://wordpress.org/plugins/pagemorph-builder-migrator/
  * Description:       Securely pulls Elementor layouts from a staging site into an existing live page via the REST API. Detects and cleans up the page's previous builder (WPBakery, Divi, or Beaver Builder), purges legacy shortcodes, sideloads media, and preserves RankMath SEO metadata completely untouched.
- * Version:           1.0.3
+ * Version:           1.1
  * Author:            Alkesh Miyani
  * Author URI:        https://miyanialkesh7.com
  * Text Domain:       pagemorph-builder-migrator
@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit; // Exit if accessed directly.
 }
 
-define( 'PAGEMORPH_VERSION', '1.0.3' );
+define( 'PAGEMORPH_VERSION', '1.1' );
 
 /**
  * Pulls an Elementor layout from a staging site into a post on this site.
