@@ -26,13 +26,13 @@ jQuery( document ).ready( function ( $ ) {
 		$status.css( 'color', '#333' ).text( pageMorphSyncData.i18n.connecting );
 
 		wp.ajax.post( 'pagemorph_pull_content', {
-			staging_url:  stagingUrl,
-			app_username: appUsername,
-			app_password: appPassword,
-			staging_id:      stagingPostId,
-			local_id:        localPostId,
-			source_builder:  sourceBuilder,
-			_ajax_nonce:     nonce,
+			staging_url:    stagingUrl,
+			app_username:   appUsername,
+			app_password:   appPassword,
+			staging_id:     stagingPostId,
+			local_id:       localPostId,
+			source_builder: sourceBuilder,
+			_ajax_nonce:    nonce,
 		} )
 		.done( function ( response ) {
 			$status.css( 'color', 'green' ).text( response.message );
@@ -41,7 +41,8 @@ jQuery( document ).ready( function ( $ ) {
 		.fail( function ( response ) {
 			$btn.prop( 'disabled', false ).text( pageMorphSyncData.i18n.migrateBtn );
 			var errMsg = response && response.message ? response.message : pageMorphSyncData.i18n.unknownError;
-			$status.css( 'color', 'red' ).text( pageMorphSyncData.i18n.errorPrefix + errMsg );
+			// A replacer function keeps any "$" in the error message literal.
+			$status.css( 'color', 'red' ).text( pageMorphSyncData.i18n.errorMessage.replace( '%s', function () { return errMsg; } ) );
 		} );
 	} );
 } );
