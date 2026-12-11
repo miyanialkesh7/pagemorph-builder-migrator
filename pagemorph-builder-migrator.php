@@ -1,30 +1,37 @@
-<?php
+<?php // phpcs:ignore WordPress.Files.FileName.InvalidClassFileName -- Main plugin file must match the plugin slug.
 /**
  * Plugin Name:       PageMorph Builder Migrator
  * Plugin URI:        https://wordpress.org/plugins/pagemorph-builder-migrator/
  * Description:       Securely pulls Elementor layouts from a staging site into an existing live page via the REST API. Detects and cleans up the page's previous builder (WPBakery, Divi, or Beaver Builder), purges legacy shortcodes, sideloads media, and preserves RankMath SEO metadata completely untouched.
- * Version:           1.0.2
+ * Version:           1.0.3
  * Author:            Alkesh Miyani
  * Author URI:        https://miyanialkesh7.com
  * Text Domain:       pagemorph-builder-migrator
  * Domain Path:       /languages
  * Requires at least: 6.0
- * Tested up to:      7.0
+ * Tested up to:      7.2
  * Requires PHP:      7.4
  * Requires Plugins:  elementor
  * License:           GPL-2.0-or-later
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
+ *
+ * @package PageMorph_Builder_Migrator
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit; // Exit if accessed directly.
 }
 
+define( 'PAGEMORPH_VERSION', '1.0.3' );
+
+/**
+ * Pulls an Elementor layout from a staging site into a post on this site.
+ *
+ * The flow is: an editor fills in the sidebar meta box, the AJAX handler fetches
+ * the post from the staging REST API, imports its images, and then overwrites
+ * the local layout. RankMath metadata is never touched.
+ */
 class PageMorph_Builder_Migrator {
-
-
-	/** Populated by pagemorph_sideload_layout_media(); used to patch the Elementor CSS file. */
-	private $url_remap = array();
 
 	/**
 	 * Registry of the legacy page builders this plugin knows how to detect and clean up
@@ -32,6 +39,8 @@ class PageMorph_Builder_Migrator {
 	 *
 	 * Each entry lists the postmeta keys that mark a page as built with that builder
 	 * (used for auto-detection and for cleanup) plus a human-readable label for the UI.
+	 *
+	 * @return array[] Builder definitions, keyed by builder slug.
 	 */
 	private function pagemorph_get_supported_builders() {
 		return array(
@@ -61,6 +70,9 @@ class PageMorph_Builder_Migrator {
 	/**
 	 * Guess which legacy builder built the live post, based on its postmeta.
 	 * Falls back to 'none' when no known builder marker is present.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return string Builder slug.
 	 */
 	private function pagemorph_detect_source_builder( $post_id ) {
 		foreach ( $this->pagemorph_get_supported_builders() as $builder_key => $builder ) {
@@ -74,6 +86,9 @@ class PageMorph_Builder_Migrator {
 		return 'none';
 	}
 
+	/**
+	 * Hook the meta box, its script and the AJAX handler into WordPress.
+	 */
 	public function __construct() {
 		add_action( 'add_meta_boxes', array( $this, 'pagemorph_register_sync_meta_box' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'pagemorph_enqueue_admin_assets' ) );
@@ -81,15 +96,38 @@ class PageMorph_Builder_Migrator {
 	}
 
 	/**
+	 * Check whether the current user is trusted enough to run a sync.
+	 *
+	 * A sync writes raw Elementor data (which may contain any HTML or JavaScript)
+	 * and adds files to the Media Library, so both capabilities are required.
+	 * Per-post edit permission is checked separately.
+	 *
+	 * @return bool True if the user may sync layouts.
+	 */
+	private function pagemorph_current_user_can_sync() {
+		return current_user_can( 'unfiltered_html' ) && current_user_can( 'upload_files' );
+	}
+
+	/**
+	 * Get the post types that Elementor is enabled for.
+	 *
+	 * @return string[] Post type names.
+	 */
+	private function pagemorph_get_supported_post_types() {
+		$supported_post_types = get_option( 'elementor_cpt_support', array( 'post', 'page' ) );
+
+		return is_array( $supported_post_types ) ? $supported_post_types : array( 'post', 'page' );
+	}
+
+	/**
 	 * Register the Sidebar Meta Box on supported post types.
 	 */
 	public function pagemorph_register_sync_meta_box() {
-		$supported_post_types = get_option( 'elementor_cpt_support', array( 'post', 'page' ) );
-		if ( ! is_array( $supported_post_types ) ) {
-			$supported_post_types = array( 'post', 'page' );
+		if ( ! $this->pagemorph_current_user_can_sync() ) {
+			return;
 		}
 
-		foreach ( $supported_post_types as $post_type ) {
+		foreach ( $this->pagemorph_get_supported_post_types() as $post_type ) {
 			add_meta_box(
 				'pagemorph_pull_box',
 				__( 'Staging Layout Sync', 'pagemorph-builder-migrator' ),
@@ -102,9 +140,9 @@ class PageMorph_Builder_Migrator {
 	}
 
 	/**
-	 * Render Meta Box Controls.
+	 * Render the sidebar form that collects the staging site details.
 	 */
-	public function pagemorph_render_meta_box_html( $post ) {
+	public function pagemorph_render_meta_box_html() {
 		wp_nonce_field( 'pagemorph_pull_nonce_action', 'pagemorph_pull_nonce' );
 		?>
 		<div class="pagemorph-meta-box-wrapper">
@@ -125,7 +163,7 @@ class PageMorph_Builder_Migrator {
 				<label
 					for="pagemorph_app_password"><strong><?php esc_html_e( 'Staging Application Password:', 'pagemorph-builder-migrator' ); ?></strong></label>
 				<input type="password" id="pagemorph_app_password" class="large-text"
-					placeholder="<?php esc_attr_e( 'xxxx xxxx xxxx xxxx', 'pagemorph-builder-migrator' ); ?>" value="" />
+					placeholder="xxxx xxxx xxxx xxxx" value="" />
 				<span
 					class="description"><?php esc_html_e( 'Generated via Staging Profile > Application Passwords.', 'pagemorph-builder-migrator' ); ?></span>
 			</p>
@@ -158,6 +196,8 @@ class PageMorph_Builder_Migrator {
 
 	/**
 	 * Enqueue admin assets for the sync interface.
+	 *
+	 * @param string $hook Current admin page hook suffix.
 	 */
 	public function pagemorph_enqueue_admin_assets( $hook ) {
 		if ( 'post.php' !== $hook && 'post-new.php' !== $hook ) {
@@ -165,16 +205,11 @@ class PageMorph_Builder_Migrator {
 		}
 
 		global $post;
-		if ( ! $post ) {
+		if ( ! $post || ! $this->pagemorph_current_user_can_sync() ) {
 			return;
 		}
 
-		$supported_post_types = get_option( 'elementor_cpt_support', array( 'post', 'page' ) );
-		if ( ! is_array( $supported_post_types ) ) {
-			$supported_post_types = array( 'post', 'page' );
-		}
-
-		if ( ! in_array( $post->post_type, $supported_post_types, true ) ) {
+		if ( ! in_array( $post->post_type, $this->pagemorph_get_supported_post_types(), true ) ) {
 			return;
 		}
 
@@ -182,7 +217,7 @@ class PageMorph_Builder_Migrator {
 			'pagemorph-admin-sync',
 			plugins_url( 'assets/js/admin-sync.js', __FILE__ ),
 			array( 'jquery', 'wp-util' ),
-			'1.0.0',
+			PAGEMORPH_VERSION,
 			true
 		);
 
@@ -197,7 +232,8 @@ class PageMorph_Builder_Migrator {
 					'purging'       => __( 'Clearing Legacy Builder Data & Overwriting...', 'pagemorph-builder-migrator' ),
 					'connecting'    => __( 'Connecting to staging site API...', 'pagemorph-builder-migrator' ),
 					'migrateBtn'    => __( 'Migrate Layout & Clear Legacy Builder Data', 'pagemorph-builder-migrator' ),
-					'errorPrefix'   => __( 'Error: ', 'pagemorph-builder-migrator' ),
+					/* translators: %s: Error message details. */
+					'errorMessage'  => __( 'Error: %s', 'pagemorph-builder-migrator' ),
 					'unknownError'  => __( 'An unknown execution error occurred.', 'pagemorph-builder-migrator' ),
 				),
 			)
@@ -205,7 +241,9 @@ class PageMorph_Builder_Migrator {
 	}
 
 	/**
-	 * Main AJAX execution method.
+	 * Handle the AJAX request: fetch the staging layout and apply it to a local post.
+	 *
+	 * Always ends the request with a JSON success or error response.
 	 */
 	public function pagemorph_ajax_handle_pull_content() {
 		check_ajax_referer( 'pagemorph_pull_nonce_action', '_ajax_nonce' );
@@ -222,7 +260,7 @@ class PageMorph_Builder_Migrator {
 		}
 
 		$edit_capability = $post_type_object->cap->edit_post;
-		if ( ! current_user_can( $edit_capability, $local_id ) ) {
+		if ( ! $this->pagemorph_current_user_can_sync() || ! current_user_can( $edit_capability, $local_id ) ) {
 			wp_send_json_error( array( 'message' => __( 'Insufficient permissions to perform this action.', 'pagemorph-builder-migrator' ) ) );
 		}
 
@@ -245,17 +283,18 @@ class PageMorph_Builder_Migrator {
 			wp_send_json_error( array( 'message' => __( 'The staging site URL is not a valid, reachable HTTP(S) address.', 'pagemorph-builder-migrator' ) ) );
 		}
 
+		// The staging post may live under a different REST route, so build a list to try in order.
 		$rest_base = ! empty( $post_type_object->rest_base ) ? $post_type_object->rest_base : $post_type;
 
 		$rest_bases_to_try = array( $rest_base );
-		if ( $rest_base !== 'pages' ) {
+		if ( 'pages' !== $rest_base ) {
 			$rest_bases_to_try[] = 'pages';
 		}
-		if ( $rest_base !== 'posts' ) {
+		if ( 'posts' !== $rest_base ) {
 			$rest_bases_to_try[] = 'posts';
 		}
 
-		// Also try any other registered public post types' rest bases
+		// Also try any other registered public post types' rest bases.
 		$public_post_types = get_post_types( array( 'public' => true ), 'objects' );
 		if ( is_array( $public_post_types ) ) {
 			foreach ( $public_post_types as $pt ) {
@@ -268,6 +307,7 @@ class PageMorph_Builder_Migrator {
 
 		$args = array(
 			'headers' => array(
+				// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- Required by HTTP Basic authentication.
 				'Authorization' => 'Basic ' . base64_encode( $username . ':' . $app_password ),
 			),
 			'timeout' => 45,
@@ -278,8 +318,9 @@ class PageMorph_Builder_Migrator {
 		$last_error_message = '';
 
 		foreach ( $rest_bases_to_try as $try_base ) {
-			$api_url  = trailingslashit( $staging_url ) . 'wp-json/wp/v2/' . $try_base . '/' . $staging_id . '?_fields=meta,content&context=edit';
-			$response = wp_remote_get( $api_url, $args );
+			$api_url = trailingslashit( $staging_url ) . 'wp-json/wp/v2/' . $try_base . '/' . $staging_id . '?_fields=meta,content&context=edit';
+			// The safe variant also validates every redirect, so the staging server cannot bounce us to an internal address.
+			$response = wp_safe_remote_get( $api_url, $args );
 
 			if ( is_wp_error( $response ) ) {
 				$last_error_message = $response->get_error_message();
@@ -294,7 +335,7 @@ class PageMorph_Builder_Migrator {
 
 		if ( is_wp_error( $response ) && 200 !== $status_code ) {
 			/* translators: %s: Staging API error message details. */
-			wp_send_json_error( array( 'message' => sprintf( __( 'Staging API request failed: %s', 'pagemorph-builder-migrator' ), $last_error_message ?: $response->get_error_message() ) ) );
+			wp_send_json_error( array( 'message' => sprintf( __( 'Staging API request failed: %s', 'pagemorph-builder-migrator' ), '' !== $last_error_message ? $last_error_message : $response->get_error_message() ) ) );
 		}
 
 		if ( 200 !== $status_code ) {
@@ -314,13 +355,13 @@ class PageMorph_Builder_Migrator {
 			wp_send_json_error( array( 'message' => __( 'Target staging page does not contain any Elementor Layout data.', 'pagemorph-builder-migrator' ) ) );
 		}
 
-		// Process image sideloading and update URLs inside the layout JSON string
+		// Process image sideloading and update URLs inside the layout JSON string.
 		$updated_elementor_data = $this->pagemorph_sideload_layout_media( $elementor_data, $staging_url );
 
-		// Create an automated local revision backup before modification for data safety
+		// Create an automated local revision backup before modification for data safety.
 		wp_save_post_revision( $local_id );
 
-		// 1. CLEAN UP THE LEGACY PAGE BUILDER'S META KEYS ON LIVE.
+		// 1. Remove the previous page builder's meta keys from the live post.
 		// Leaves rank_math_ fields (and every other builder's data) completely untouched.
 		$source_builder = ( 'auto' === $requested_builder )
 			? $this->pagemorph_detect_source_builder( $local_id )
@@ -332,81 +373,191 @@ class PageMorph_Builder_Migrator {
 			}
 		}
 
-		// 2. SET UP NEW ELEMENTOR PARAMETERS ON LIVE
+		// 2. Store the Elementor layout. update_post_meta() unslashes, so slash the JSON first.
 		update_post_meta( $local_id, '_elementor_data', wp_slash( $updated_elementor_data ) );
 		update_post_meta( $local_id, '_elementor_edit_mode', 'builder' );
 
-		// Map page layout setting template if specified (e.g. Elementor Full Width or Elementor Canvas)
+		// Map page layout setting template if specified (e.g. Elementor Full Width or Elementor Canvas).
 		if ( isset( $meta_payload['_wp_page_template'] ) && ! empty( $meta_payload['_wp_page_template'] ) ) {
 			update_post_meta( $local_id, '_wp_page_template', sanitize_text_field( $meta_payload['_wp_page_template'] ) );
 		} else {
-			// Fallback standard full width layout for modern conversion setups
+			// Fall back to Elementor's full width template.
 			update_post_meta( $local_id, '_wp_page_template', 'elementor_header_footer' );
 		}
 
-		// 3. REPLACE THE MAIN CONTENT STREAM WITH THE STAGING CONTENT
-		// (purges old shortcodes/markup from whichever builder previously owned this content).
+		// 3. Replace the old builder's shortcodes and markup in the post content.
+		// RankMath's rank_math_ meta fields are left completely untouched.
 		$staging_content = $data['content']['raw'] ?? $data['content']['rendered'] ?? '';
 		wp_update_post(
-			array(
-				'ID'           => $local_id,
-				'post_content' => $staging_content,
+			// wp_update_post() unslashes its input, so slash it to keep backslashes in the content.
+			wp_slash(
+				array(
+					'ID'           => $local_id,
+					'post_content' => $staging_content,
+				)
 			)
 		);
 
-		// Patch the Elementor CSS file with the new local media URLs so background images
-		// are correct immediately — no on-demand regeneration needed for the first visitor.
-		$this->pagemorph_patch_elementor_css( $local_id );
+		// Drop the cached CSS and markup of the previous layout.
+		$this->pagemorph_reset_elementor_cache( $local_id );
 
 		wp_send_json_success( array( 'message' => __( 'Success! Legacy builder data cleared, new Elementor layout synced, and RankMath safely preserved. Reloading...', 'pagemorph-builder-migrator' ) ) );
 	}
 
 	/**
-	 * Patch the Elementor-generated CSS file for a post in place.
+	 * Delete Elementor's cached CSS and markup for a post.
 	 *
-	 * Strategy:
-	 *  1. If the CSS file exists on disk → replace staging URLs with local ones and
-	 *     bump the cached meta timestamp so Elementor keeps treating the file as valid.
-	 *  2. If the CSS file does not exist yet → delete the stale _elementor_css meta so
-	 *     Elementor generates a fresh file (from the already-updated _elementor_data) on
-	 *     the next page load. The file is absent when the page was never viewed after the
-	 *     last Elementor save, so no staging URLs can be cached in it anyway.
+	 * Elementor rebuilds both from the new layout data on the next page view.
+	 *
+	 * @param int $post_id Post ID.
 	 */
-	private function pagemorph_patch_elementor_css( $post_id ) {
-		if ( empty( $this->url_remap ) ) {
-			return;
-		}
-
-		$upload_dir    = wp_upload_dir();
-		$css_file_path = $upload_dir['basedir'] . '/elementor/css/post-' . $post_id . '.css';
-
-		if ( file_exists( $css_file_path ) ) {
-			$css_content = file_get_contents( $css_file_path ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-			if ( false !== $css_content ) {
-				foreach ( $this->url_remap as $old_url => $new_url ) {
-					$css_content = str_replace( $old_url, $new_url, $css_content );
-				}
-				file_put_contents( $css_file_path, $css_content ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-
-				// Keep the existing meta but refresh its timestamp so Elementor does not
-				// invalidate the file we just patched.
-				$css_meta = get_post_meta( $post_id, '_elementor_css', true );
-				if ( is_array( $css_meta ) ) {
-					$css_meta['time'] = time();
-					update_post_meta( $post_id, '_elementor_css', $css_meta );
-				}
-			}
+	private function pagemorph_reset_elementor_cache( $post_id ) {
+		if ( class_exists( '\Elementor\Core\Files\CSS\Post' ) ) {
+			\Elementor\Core\Files\CSS\Post::create( $post_id )->delete();
 		} else {
-			// No cached CSS file — wipe the meta so Elementor generates a clean one.
 			delete_post_meta( $post_id, '_elementor_css' );
-			if ( class_exists( '\Elementor\Plugin' ) && isset( \Elementor\Plugin::$instance->files_manager ) ) {
-				\Elementor\Plugin::$instance->files_manager->clear_cache();
-			}
 		}
+
+		delete_post_meta( $post_id, '_elementor_element_cache' );
 	}
 
 	/**
-	 * Parse JSON string, lookup remote staging domains, sideload image items, and alter URLs.
+	 * Allow the SVG mime type. Only hooked while layout images are being imported.
+	 *
+	 * @param array $mimes Allowed mime types, keyed by extension.
+	 * @return array Filtered mime types.
+	 */
+	public function pagemorph_allow_svg_mime( $mimes ) {
+		$mimes['svg'] = 'image/svg+xml';
+
+		return $mimes;
+	}
+
+	/**
+	 * Let media_sideload_image() accept .svg URLs.
+	 *
+	 * @param string[] $extensions Allowed file extensions.
+	 * @return string[] Filtered extensions.
+	 */
+	public function pagemorph_allow_svg_extension( $extensions ) {
+		$extensions[] = 'svg';
+
+		return $extensions;
+	}
+
+	/**
+	 * Report the correct type for SVG files, which WordPress cannot detect itself.
+	 *
+	 * @param array      $data     Detected 'ext', 'type' and 'proper_filename'.
+	 * @param string     $file     Full path to the file.
+	 * @param string     $filename Name of the file.
+	 * @param array|null $mimes    Allowed mime types.
+	 * @return array Filtered file data.
+	 */
+	public function pagemorph_fix_svg_filetype( $data, $file, $filename, $mimes ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundInExtendedClassBeforeLastUsed, Generic.CodeAnalysis.UnusedFunctionParameter.FoundBeforeLastUsed -- Filter signature.
+		$filetype = wp_check_filetype( $filename, $mimes );
+		if ( 'svg' === $filetype['ext'] ) {
+			$data['ext']  = 'svg';
+			$data['type'] = 'image/svg+xml';
+		}
+
+		return $data;
+	}
+
+	/**
+	 * Reject an imported SVG that could run scripts.
+	 *
+	 * @param array $file Sideloaded file data, including 'name' and 'tmp_name'.
+	 * @return array The file data, with 'error' set if the file is rejected.
+	 */
+	public function pagemorph_block_unsafe_svg( $file ) {
+		if ( 'svg' === strtolower( pathinfo( $file['name'], PATHINFO_EXTENSION ) ) && ! $this->pagemorph_is_safe_svg( $file['tmp_name'] ) ) {
+			$file['error'] = __( 'This SVG file was skipped because it contains potentially unsafe code.', 'pagemorph-builder-migrator' );
+		}
+
+		return $file;
+	}
+
+	/**
+	 * Inspect an SVG file for anything that can execute code.
+	 *
+	 * The file is rejected, never rewritten. Anything that cannot be parsed is
+	 * treated as unsafe.
+	 *
+	 * @param string $file_path Path to the downloaded SVG file.
+	 * @return bool True if no executable content was found.
+	 */
+	private function pagemorph_is_safe_svg( $file_path ) {
+		if ( ! class_exists( 'DOMDocument' ) ) {
+			return false;
+		}
+
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local temporary file.
+		$markup = file_get_contents( $file_path );
+		if ( false === $markup || '' === trim( $markup ) ) {
+			return false;
+		}
+
+		$previous = libxml_use_internal_errors( true );
+		$document = new DOMDocument();
+		$loaded   = $document->loadXML( $markup, LIBXML_NONET );
+		libxml_clear_errors();
+		libxml_use_internal_errors( $previous );
+
+		// phpcs:disable WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Native DOM property names.
+		if ( ! $loaded || ! $document->documentElement || 'svg' !== $document->documentElement->localName ) {
+			return false;
+		}
+
+		// Custom entities and processing instructions (such as XSLT stylesheets) can hide scripts.
+		$xpath = new DOMXPath( $document );
+		if ( ( $document->doctype && $document->doctype->internalSubset ) || $xpath->query( '//processing-instruction()' )->length ) {
+			return false;
+		}
+
+		$blocked_elements = array( 'script', 'foreignobject', 'iframe', 'embed', 'object', 'handler', 'listener' );
+
+		foreach ( $document->getElementsByTagName( '*' ) as $element ) {
+			if ( in_array( strtolower( $element->localName ), $blocked_elements, true ) || 'http://www.w3.org/1999/xhtml' === $element->namespaceURI ) {
+				return false;
+			}
+
+			foreach ( $element->attributes as $attribute ) {
+				$name = strtolower( $attribute->localName );
+				// Browsers ignore whitespace and control characters inside URL schemes.
+				$value = strtolower( preg_replace( '/[\x00-\x20]+/', '', $attribute->value ) );
+
+				// Event handlers such as onload or onclick.
+				if ( 0 === strpos( $name, 'on' ) ) {
+					return false;
+				}
+
+				if ( false !== strpos( $value, 'javascript:' ) || false !== strpos( $value, 'vbscript:' ) ) {
+					return false;
+				}
+
+				// Animations that rewrite a link target.
+				if ( 'attributename' === $name && 'href' === substr( $value, -4 ) ) {
+					return false;
+				}
+
+				// Embedded data is only allowed for raster images.
+				if ( 'href' === $name && 0 === strpos( $value, 'data:' ) && ! preg_match( '#^data:image/(?:png|jpe?g|gif|webp)[;,]#', $value ) ) {
+					return false;
+				}
+			}
+		}
+		// phpcs:enable WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+
+		return true;
+	}
+
+	/**
+	 * Import the staging images used by a layout and point the layout at the local copies.
+	 *
+	 * @param string $elementor_json_string Elementor layout data as JSON.
+	 * @param string $staging_url           Staging site URL.
+	 * @return string Layout JSON with local image URLs and attachment IDs.
 	 */
 	private function pagemorph_sideload_layout_media( $elementor_json_string, $staging_url ) {
 		$elementor_data = json_decode( $elementor_json_string, true );
@@ -431,31 +582,11 @@ class PageMorph_Builder_Migrator {
 		$url_remap = array();
 		$id_remap  = array();
 
-		// Add filters to temporarily allow SVG files during the layout media sideloading process
-		$svg_upload_mimes = function ( $mimes ) {
-			$mimes['svg']  = 'image/svg+xml';
-			$mimes['svgz'] = 'image/svg+xml';
-			return $mimes;
-		};
-
-		$svg_sideload_extensions = function ( $allowed_extensions ) {
-			$allowed_extensions[] = 'svg';
-			$allowed_extensions[] = 'svgz';
-			return $allowed_extensions;
-		};
-
-		$svg_check_filetype_and_ext = function ( $data, $file, $filename, $mimes ) {
-			$filetype = wp_check_filetype( $filename, $mimes );
-			if ( 'svg' === $filetype['ext'] || 'svgz' === $filetype['ext'] ) {
-				$data['ext']  = $filetype['ext'];
-				$data['type'] = 'image/svg+xml';
-			}
-			return $data;
-		};
-
-		add_filter( 'upload_mimes', $svg_upload_mimes );
-		add_filter( 'image_sideload_extensions', $svg_sideload_extensions );
-		add_filter( 'wp_check_filetype_and_ext', $svg_check_filetype_and_ext, 10, 4 );
+		// Temporarily allow SVG files, and vet each one, while importing the layout images.
+		add_filter( 'upload_mimes', array( $this, 'pagemorph_allow_svg_mime' ) );
+		add_filter( 'image_sideload_extensions', array( $this, 'pagemorph_allow_svg_extension' ) );
+		add_filter( 'wp_check_filetype_and_ext', array( $this, 'pagemorph_fix_svg_filetype' ), 10, 4 );
+		add_filter( 'wp_handle_sideload_prefilter', array( $this, 'pagemorph_block_unsafe_svg' ) );
 
 		foreach ( array_unique( $staging_urls ) as $remote_url ) {
 			$filename            = basename( wp_parse_url( $remote_url, PHP_URL_PATH ) );
@@ -471,17 +602,15 @@ class PageMorph_Builder_Migrator {
 			}
 		}
 
-		// Remove the temporary filters to restore standard security policies
-		remove_filter( 'upload_mimes', $svg_upload_mimes );
-		remove_filter( 'image_sideload_extensions', $svg_sideload_extensions );
-		remove_filter( 'wp_check_filetype_and_ext', $svg_check_filetype_and_ext, 10 );
+		// Remove the temporary filters to restore the standard upload rules.
+		remove_filter( 'upload_mimes', array( $this, 'pagemorph_allow_svg_mime' ) );
+		remove_filter( 'image_sideload_extensions', array( $this, 'pagemorph_allow_svg_extension' ) );
+		remove_filter( 'wp_check_filetype_and_ext', array( $this, 'pagemorph_fix_svg_filetype' ), 10 );
+		remove_filter( 'wp_handle_sideload_prefilter', array( $this, 'pagemorph_block_unsafe_svg' ) );
 
 		if ( empty( $url_remap ) ) {
 			return $elementor_json_string;
 		}
-
-		// Expose the remap so the AJAX handler can patch the Elementor CSS file directly.
-		$this->url_remap = $url_remap;
 
 		$this->pagemorph_replace_media_recursive( $elementor_data, $url_remap, $id_remap );
 
@@ -490,6 +619,10 @@ class PageMorph_Builder_Migrator {
 
 	/**
 	 * Recursively collect all staging-domain image URLs from the decoded Elementor data array.
+	 *
+	 * @param mixed    $data           Decoded Elementor data, or a part of it.
+	 * @param string   $staging_domain Host name of the staging site.
+	 * @param string[] $urls           Found URLs are appended here.
 	 */
 	private function pagemorph_collect_staging_urls( $data, $staging_domain, &$urls ) {
 		if ( ! is_array( $data ) ) {
@@ -499,8 +632,10 @@ class PageMorph_Builder_Migrator {
 			if ( is_array( $value ) ) {
 				$this->pagemorph_collect_staging_urls( $value, $staging_domain, $urls );
 			} elseif ( is_string( $value ) && strpos( $value, $staging_domain ) !== false ) {
+				// The host must be followed by an optional port and a slash, so that
+				// look-alike hosts such as staging.example.com.attacker.test do not match.
 				preg_match_all(
-					'/https?:\/\/' . preg_quote( $staging_domain, '/' ) . '[^\s"\')\\\]*\.(?:jpg|jpeg|png|gif|svg|webp)/i',
+					'#https?://' . preg_quote( $staging_domain, '#' ) . '(?::\d+)?/[^\s"\')\\\\]*\.(?:jpg|jpeg|png|gif|svg|webp)#i',
 					$value,
 					$matches
 				);
@@ -519,6 +654,10 @@ class PageMorph_Builder_Migrator {
 	 *    → updates both 'url' and 'id' so Elementor does not regenerate the old URL from the stale ID.
 	 *  - Exact-URL string values.
 	 *  - URLs embedded inside CSS strings (e.g. custom CSS fields).
+	 *
+	 * @param mixed $data      Decoded Elementor data, modified in place.
+	 * @param array $url_remap Local URLs keyed by staging URL.
+	 * @param array $id_remap  Local attachment IDs keyed by staging URL.
 	 */
 	private function pagemorph_replace_media_recursive( &$data, $url_remap, $id_remap ) {
 		if ( ! is_array( $data ) ) {
@@ -551,7 +690,10 @@ class PageMorph_Builder_Migrator {
 	}
 
 	/**
-	 * Helper function to match existing attachments by text slug.
+	 * Find an existing attachment with exactly this file name, in any upload folder.
+	 *
+	 * @param string $filename File name including extension.
+	 * @return int|false Attachment ID, or false if there is none.
 	 */
 	private function pagemorph_get_attachment_id_by_filename( $filename ) {
 		$filename = sanitize_file_name( $filename );
@@ -561,11 +703,13 @@ class PageMorph_Builder_Migrator {
 			'post_status'            => 'inherit',
 			'posts_per_page'         => 1,
 			'fields'                 => 'ids',
+			// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- One-row lookup during a manual, user-triggered sync.
 			'meta_query'             => array(
 				array(
 					'key'     => '_wp_attached_file',
-					'value'   => $filename,
-					'compare' => 'LIKE',
+					// Anchored so that "logo.png" does not match "old-logo.png".
+					'value'   => '(^|/)' . preg_quote( $filename, '/' ) . '$',
+					'compare' => 'REGEXP',
 				),
 			),
 			'no_found_rows'          => true,

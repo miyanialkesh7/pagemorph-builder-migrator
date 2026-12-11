@@ -1,66 +1,176 @@
 # Copyright (C) 2026 Alkesh Miyani
-# This file is distributed under the same license as the PageMorph Builder Migrator plugin.
-#, fuzzy
+# This file is distributed under the GPL-2.0-or-later.
 msgid ""
 msgstr ""
-"Project-Id-Version: PageMorph Builder Migrator\n"
-"Report-Msgid-Bugs-To: https://miyanialkesh7.com\n"
-"POT-Creation-Date: 2026-06-23 10:59+0530\n"
-"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"Last-Translator: Alkesh Miyani <miyanialkesh7@yahoo.in>\n"
-"Language-Team: Alkesh Miyani <miyanialkesh7@yahoo.in>\n"
-"Language: en_US\n"
+"Project-Id-Version: PageMorph Builder Migrator 1.0.3\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/pagemorph-builder-migrator\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"X-Generator: Poedit 3.9\n"
+"POT-Creation-Date: 2026-12-11T13:12:38+01:00\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: pagemorph-builder-migrator\n"
-"X-Poedit-SourceCharset: UTF-8\n"
-"X-Poedit-KeywordsList: "
-"_esc_attr__;esc_attr_x;esc_attr_e;esc_html__;esc_html_e;esc_html_x;__;_e;__ngettext:1,2;_n:1,2;__ngettext_noop:1,2;_n_noop:1,2;_c;_nc:4c,1,2;_x:1,2c;_ex:1,2c;_nx:4c,1,2;_nx_noop:4c,1,2\n"
-"X-Textdomain-Support: yes\n"
-"X-Poedit-SearchPath-0: .\n"
 
-#: pagemorph-builder-migrator.php:36
-msgid "Staging Layout Sync"
+#. Plugin Name of the plugin
+#: pagemorph-builder-migrator.php
+msgid "PageMorph Builder Migrator"
+msgstr ""
+
+#. Plugin URI of the plugin
+#: pagemorph-builder-migrator.php
+msgid "https://wordpress.org/plugins/pagemorph-builder-migrator/"
+msgstr ""
+
+#. Description of the plugin
+#: pagemorph-builder-migrator.php
+msgid "Securely pulls Elementor layouts from a staging site into an existing live page via the REST API. Detects and cleans up the page's previous builder (WPBakery, Divi, or Beaver Builder), purges legacy shortcodes, sideloads media, and preserves RankMath SEO metadata completely untouched."
+msgstr ""
+
+#. Author of the plugin
+#: pagemorph-builder-migrator.php
+msgid "Alkesh Miyani"
+msgstr ""
+
+#. Author URI of the plugin
+#: pagemorph-builder-migrator.php
+msgid "https://miyanialkesh7.com"
 msgstr ""
 
 #: pagemorph-builder-migrator.php:48
+msgid "WPBakery Page Builder"
+msgstr ""
+
+#: pagemorph-builder-migrator.php:53
+msgid "Divi Builder"
+msgstr ""
+
+#: pagemorph-builder-migrator.php:58
+msgid "Beaver Builder"
+msgstr ""
+
+#: pagemorph-builder-migrator.php:63
+msgid "None / Classic Editor (skip cleanup)"
+msgstr ""
+
+#: pagemorph-builder-migrator.php:133
+msgid "Staging Layout Sync"
+msgstr ""
+
+#: pagemorph-builder-migrator.php:150
+msgid "Ideal for moving from WPBakery, Divi, or Beaver Builder to Elementor without losing RankMath data."
+msgstr ""
+
+#: pagemorph-builder-migrator.php:154
 msgid "Staging Site URL:"
 msgstr ""
 
-#: pagemorph-builder-migrator.php:52
+#: pagemorph-builder-migrator.php:159
+msgid "Staging Admin Username:"
+msgstr ""
+
+#: pagemorph-builder-migrator.php:164
 msgid "Staging Application Password:"
 msgstr ""
 
-#: pagemorph-builder-migrator.php:54
+#: pagemorph-builder-migrator.php:168
 msgid "Generated via Staging Profile > Application Passwords."
 msgstr ""
 
-#: pagemorph-builder-migrator.php:57
-msgid "Staging Page ID (Elementor):"
+#: pagemorph-builder-migrator.php:172
+msgid "Staging Post ID (Elementor):"
 msgstr ""
 
-#: pagemorph-builder-migrator.php:62
-msgid "Migrate Layout & Clear WPBakery"
+#: pagemorph-builder-migrator.php:177
+msgid "Live Page Builder to Clean Up:"
 msgstr ""
 
-#: pagemorph-builder-migrator.php:88
-msgid "Please fill out all staging credentials and the Page ID."
+#: pagemorph-builder-migrator.php:179
+msgid "Auto-detect"
 msgstr ""
 
-#: pagemorph-builder-migrator.php:92
-msgid "Warning: This will overwrite your live layout, erase WPBakery settings for this page, and apply the Elementor design. RankMath SEO metadata is safely preserved. Proceed?"
+#: pagemorph-builder-migrator.php:185
+msgid "Which legacy builder data to remove from this live page before applying the new Elementor layout."
 msgstr ""
 
-#: pagemorph-builder-migrator.php:99
-msgid "Purging WPBakery & Overwriting..."
+#: pagemorph-builder-migrator.php:190
+#: pagemorph-builder-migrator.php:234
+msgid "Migrate Layout & Clear Legacy Builder Data"
 msgstr ""
 
-#: pagemorph-builder-migrator.php:100
+#: pagemorph-builder-migrator.php:230
+msgid "Please fill out all staging credentials and the Post ID."
+msgstr ""
+
+#: pagemorph-builder-migrator.php:231
+msgid "Warning: This will overwrite your live layout, erase the selected legacy builder's settings for this post, and apply the Elementor design. RankMath SEO metadata is safely preserved. Proceed?"
+msgstr ""
+
+#: pagemorph-builder-migrator.php:232
+msgid "Clearing Legacy Builder Data & Overwriting..."
+msgstr ""
+
+#: pagemorph-builder-migrator.php:233
 msgid "Connecting to staging site API..."
 msgstr ""
 
-#: pagemorph-builder-migrator.php:131
+#. translators: %s: Error message details.
+#: pagemorph-builder-migrator.php:236
+#, php-format
+msgid "Error: %s"
+msgstr ""
+
+#: pagemorph-builder-migrator.php:237
+msgid "An unknown execution error occurred."
+msgstr ""
+
+#: pagemorph-builder-migrator.php:253
+#: pagemorph-builder-migrator.php:279
+msgid "Missing parameters."
+msgstr ""
+
+#: pagemorph-builder-migrator.php:259
+msgid "Invalid post type."
+msgstr ""
+
+#: pagemorph-builder-migrator.php:264
 msgid "Insufficient permissions to perform this action."
+msgstr ""
+
+#: pagemorph-builder-migrator.php:275
+msgid "Unrecognized source builder selection."
+msgstr ""
+
+#: pagemorph-builder-migrator.php:283
+msgid "The staging site URL is not a valid, reachable HTTP(S) address."
+msgstr ""
+
+#. translators: %s: Staging API error message details.
+#: pagemorph-builder-migrator.php:338
+#, php-format
+msgid "Staging API request failed: %s"
+msgstr ""
+
+#. translators: %d: HTTP status code.
+#: pagemorph-builder-migrator.php:343
+#, php-format
+msgid "Staging API returned status code %d. Verify your credentials and Page/Post ID."
+msgstr ""
+
+#: pagemorph-builder-migrator.php:348
+msgid "Failed to fetch valid meta records from staging."
+msgstr ""
+
+#: pagemorph-builder-migrator.php:355
+msgid "Target staging page does not contain any Elementor Layout data."
+msgstr ""
+
+#: pagemorph-builder-migrator.php:404
+msgid "Success! Legacy builder data cleared, new Elementor layout synced, and RankMath safely preserved. Reloading..."
+msgstr ""
+
+#: pagemorph-builder-migrator.php:475
+msgid "This SVG file was skipped because it contains potentially unsafe code."
 msgstr ""
